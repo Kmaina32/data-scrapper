@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>OSINT Data Scraper</title>
+
+<!-- Modern Font -->
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
+
+<style>
+/* --- CORE THEME --- */
+:root {
+  --bg: #0d1117;
+  --card: rgba(255, 255, 255, 0.06);
+  --card-border: rgba(255, 255, 255, 0.09);
+  --text: #e6e6e6;
+  --text-soft: #9ca3af;
+  --accent: #4f46e5;
+  --accent-hover: #4338ca;
+  --radius: 14px;
+}
+
+* {
+  box-sizing: border-box;
+  font-family: "Inter", sans-serif;
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+}
+
+/* --- LAYOUT --- */
+
+.container {
+  max-width: 1200px;
+  margin: auto;
+  padding: 2rem;
+}
+
+header h1 {
+  font-size: 2.5rem;
+  font-weight: 700;
+  text-align: center;
+  margin-bottom: 1.5rem;
+}
+
+main {
+  display: grid;
+  grid-template-columns: 1fr 1.2fr;
+  gap: 2rem;
+}
+
+.card {
+  background: var(--card);
+  padding: 1.8rem;
+  border-radius: var(--radius);
+  border: 1px solid var(--card-border);
+  backdrop-filter: blur(16px);
+  box-shadow: 0 8px 28px rgba(0,0,0,0.25);
+}
+
+.card h2 {
+  margin-top: 0;
+  margin-bottom: 1.2rem;
+  font-size: 1.4rem;
+  font-weight: 600;
+}
+
+/* --- FORM --- */
+
+.form-row {
+  margin-bottom: 1.2rem;
+  display: flex;
+  flex-direction: column;
+}
+
+label {
+  margin-bottom: 0.4rem;
+  color: var(--text-soft);
+  font-size: 0.85rem;
+  font-weight: 500;
+}
+
+input, select {
+  padding: 0.85rem 1rem;
+  font-size: 1rem;
+  border-radius: var(--radius);
+  border: 1px solid rgba(255,255,255,0.12);
+  background: rgba(255,255,255,0.08);
+  color: var(--text);
+  outline: none;
+  transition: border 0.25s;
+}
+
+input:focus {
+  border-color: var(--accent);
+}
+
+button[type="submit"] {
+  padding: 0.9rem;
+  width: 100%;
+  background: var(--accent);
+  border: none;
+  border-radius: var(--radius);
+  color: white;
+  font-weight: 600;
+  font-size: 1.05rem;
+  cursor: pointer;
+  transition: background 0.25s;
+}
+
+button:hover {
+  background: var(--accent-hover);
+}
+
+/* --- RESULTS PANEL --- */
+
+#results {
+  background: rgba(255,255,255,0.05);
+  padding: 1rem;
+  border-radius: var(--radius);
+  border: 1px solid rgba(255,255,255,0.12);
+  max-height: 450px;
+  overflow-y: auto;
+  font-size: 0.9rem;
+  line-height: 1.4;
+}
+
+#downloadBtn {
+  background: #10b981;
+  padding: 0.75rem 1rem;
+  color: white;
+  border: none;
+  border-radius: var(--radius);
+  cursor: pointer;
+  margin-top: 1rem;
+  display: none;
+  font-weight: 600;
+}
+
+.error {
+  color: #ef4444;
+  font-weight: 600;
+}
+
+/* --- RESPONSIVE --- */
+
+@media (max-width: 900px) {
+  main {
+    grid-template-columns: 1fr;
+  }
+}
+</style>
+</head>
+
+<body>
+<div class="container">
+<header>
+  <h1>OSINT Data Scraper</h1>
+</header>
+
+<main>
+  <!-- CONFIGURATION -->
+  <div class="card">
+    <h2>Configuration</h2>
+
+    <form id="scrapeForm">
+      <div class="form-row">
+        <label>Target URL</label>
+        <input type="url" id="urlInput" placeholder="https://example.com" required />
+      </div>
+
+      <div class="form-row">
+        <label>CSS Selector (for tables)</label>
+        <input type="text" id="selectorInput" placeholder="Default: table" />
+      </div>
+
+      <div class="form-row">
+        <label>Scraping Mode</label>
+        <select id="mode">
+          <option value="single">Single Page</option>
+          <option value="sitemap">Sitemap XML</option>
+          <option value="crawl">Auto Crawl</option>
+        </select>
+      </div>
+
+      <div class="form-row" id="crawl-options" style="display:none;">
+        <label>Max Pages to Crawl</label>
+        <input type="number" id="maxPagesInput" value="10" min="1" />
+      </div>
+
+      <button type="submit">Begin Scraping</button>
+    </form>
+  </div>
+
+  <!-- RESULTS -->
+  <div class="card">
+    <h2>Results</h2>
+
+    <div id="status">Waiting for input...</div>
+
+    <pre id="results"></pre>
+
+    <button id="downloadBtn">Download JSON</button>
+  </div>
+</main>
+</div>
+
+<script>
+const modeSelect = document.getElementById("mode");
+const crawlOpt = document.getElementById("crawl-options");
+
+modeSelect.onchange = () => {
+  crawlOpt.style.display = modeSelect.value === "crawl" ? "block" : "none";
+};
+
+document.getElementById("scrapeForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+
+  const url = urlInput.value;
+  const selector = selectorInput.value || "table";
+  const mode = modeSelect.value;
+  const maxPages = maxPagesInput.value;
+
+  status.textContent = "Scraping…";
+  downloadBtn.style.display = "none";
+  results.textContent = "";
+
+  try {
+    const response = await fetch("/scrape", {
+      method: "POST",
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ url, selector, mode, maxPages })
+    });
+
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "Unknown error");
+
+    results.textContent = JSON.stringify(data, null, 2);
+    status.textContent = `Scraped ${data.length} items`;
+    downloadBtn.style.display = "inline-block";
+
+    window.scrapedData = data;
+
+  } catch (err) {
+    status.textContent = "Error";
+    status.className = "error";
+    results.textContent = err.message;
+  }
+});
+
+downloadBtn.onclick = () => {
+  const blob = new Blob([JSON.stringify(window.scrapedData, null, 2)], {type: "application/json"});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "scraped.json";
+  a.click();
+  URL.revokeObjectURL(url);
+};
+</script>
+</body>
+</html>
